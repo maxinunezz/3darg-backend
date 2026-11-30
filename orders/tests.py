@@ -5,7 +5,7 @@ from rest_framework.test import APITestCase
 from rest_framework import status
 from django.contrib.auth import get_user_model
 from brands.models import Brand
-from products.models import Category, Product
+from products.models import Category, Product, ProductVariant
 from .models import Order, OrderItem
 
 User = get_user_model()
@@ -116,3 +116,35 @@ class StockSignalTests(TestCase):
         self.order.save()
         self.product.refresh_from_db()
         self.assertEqual(self.product.stock, 7)
+
+    # Vender de más (regla 2026-10-21): el pago se confirma igual y el stock queda negativo.
+    # Antes la base rechazaba el negativo y el pedido quedaba PENDING aunque MercadoPago ya hubiera cobrado.
+    def test_vender_de_mas_deja_stock_negativo_y_confirma_el_pago(self):
+        self.product.stock = 1
+        self.product.save(update_fields=["stock"])
+        self.order.status = Order.Status.PAID
+        self.order.save()
+        self.product.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(self.product.stock, -2)
+        self.assertEqual(self.order.status, Order.Status.PAID)
+        self.assertTrue(self.order.oversold)
+
+    def test_variante_sin_stock_queda_negativa_al_pagar(self):
+        variante = ProductVariant.objects.create(product=self.product, size="Chico", price=Decimal("100"), stock=0)
+        item = self.order.order_items.get()
+        item.variant = variante
+        item.variant_label = "Chico"
+        item.save(update_fields=["variant", "variant_label"])
+        self.order.status = Order.Status.PAID
+        self.order.save()
+        variante.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(variante.stock, -3)
+        self.assertEqual(self.order.status, Order.Status.PAID)
+        self.assertTrue(self.order.oversold)
+        # cancelar después de pagado devuelve lo vendido: vuelve a 0
+        self.order.status = Order.Status.CANCELLED
+        self.order.save()
+        variante.refresh_from_db()
+        self.assertEqual(variante.stock, 0)

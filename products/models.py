@@ -262,7 +262,10 @@ class Product(models.Model):
             "este campo vacío, ML vuelve a usar 'price' automáticamente."
         ),
     )
-    stock = models.PositiveIntegerField(default=0)
+    # Puede quedar NEGATIVO a propósito (regla del dueño, 2026-10-21): el stock no bloquea compras y, si se
+    # vende de más, al confirmarse el pago queda en negativo (ver orders/signals.py::_decrement_stock).
+    # Antes era PositiveIntegerField y la base rechazaba el negativo: el pago no se confirmaba (30/11/2026).
+    stock = models.IntegerField(default=0)
     cutter_size = models.CharField(
         "Tamaño de cortante",
         max_length=20,
@@ -928,7 +931,10 @@ class ProductVariant(models.Model):
     )
     sku = models.CharField(max_length=64, unique=True, blank=True)
     price = models.DecimalField(max_digits=10, decimal_places=2)
-    stock = models.PositiveIntegerField(default=0)
+    # Puede quedar NEGATIVO a propósito (regla del dueño, 2026-10-21): el stock no bloquea compras y, si se
+    # vende de más, al confirmarse el pago queda en negativo (ver orders/signals.py::_decrement_stock).
+    # Antes era PositiveIntegerField y la base rechazaba el negativo: el pago no se confirmaba (30/11/2026).
+    stock = models.IntegerField(default=0)
     cost_template = models.ForeignKey(
         CostTemplate,
         related_name="variants",
